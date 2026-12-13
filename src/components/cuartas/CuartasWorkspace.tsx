@@ -12,6 +12,7 @@ import {
   getCuartasRotationYear,
   type CuartasCoveredShift,
   type CuartasRotation,
+  type CuartasSequenceBounds,
   type CuartasShiftPeriod,
 } from "@/lib/calendar/cuartas"
 import type { CalendarEntry, SomaStatus } from "@/lib/calendar/types"
@@ -22,6 +23,8 @@ const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const anchorStatusOptions: CuartasRotation["anchorStatus"][] = ["TURNO", "R1", "R2", "R3", "R4"]
 
 type ReplacementPerson = { id: string; name: string; active: boolean }
+
+type AnnualPlanBounds = { year: number; mainStartDate: string; mainEndDate: string }
 
 function rotationTone(status: SomaStatus) {
   return getEntryTone({ id: "", date: "", kind: "SOMA", title: "", status })
@@ -42,6 +45,7 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
   const [activeDate, setActiveDate] = useState(() => new Date())
   const [rotations, setRotations] = useState<CuartasRotation[]>([])
   const [rotationLoaded, setRotationLoaded] = useState(false)
+  const [annualPlans, setAnnualPlans] = useState<AnnualPlanBounds[]>([])
   const [coveredShifts, setCoveredShifts] = useState<CuartasCoveredShift[]>([])
   const [people, setPeople] = useState<ReplacementPerson[]>([])
   const [configOpen, setConfigOpen] = useState(false)
@@ -60,7 +64,10 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
   const activeMonth = format(activeDate, "yyyy-MM")
 
   const rotationsByYear = new Map(rotations.map((rotation) => [getCuartasRotationYear(rotation), rotation]))
-  const rotationByDate = getCuartasRotationDays(rotationsByYear, gridStart, gridEnd)
+  const boundsByYear = new Map<number, CuartasSequenceBounds>(
+    annualPlans.map((plan) => [plan.year, { startDate: plan.mainStartDate, endDate: plan.mainEndDate }]),
+  )
+  const rotationByDate = getCuartasRotationDays(rotationsByYear, boundsByYear, gridStart, gridEnd)
 
   const coveredByDate = new Map<string, CuartasCoveredShift[]>()
   for (const shift of coveredShifts) {
@@ -108,6 +115,14 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
         if (!response.ok) throw new Error("No se pudieron consultar los turnos cubiertos de Cuartas.")
         const shifts = (await response.json()) as CuartasCoveredShift[]
         if (!controller.signal.aborted) setCoveredShifts(shifts)
+      })
+      .catch(() => {})
+
+    fetch("/api/soma/annual-plan", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) return
+        const plans = (await response.json()) as AnnualPlanBounds[]
+        if (!controller.signal.aborted) setAnnualPlans(plans)
       })
       .catch(() => {})
 
@@ -315,12 +330,16 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
                   .sort((left, right) => right.anchorDate.localeCompare(left.anchorDate))
                   .map((rotation) => {
                     const year = getCuartasRotationYear(rotation)
+                    const bounds = boundsByYear.get(year)
                     return (
                       <li key={year}>
                         <span className="cuartas-anchor-year">{year}</span>
                         <span className="cuartas-anchor-detail">
                           Ancla {format(new Date(`${rotation.anchorDate}T12:00:00`), "d MMM", { locale: es })} ·{" "}
                           {rotation.anchorStatus}
+                          {bounds
+                            ? ` · Secuencia ${format(new Date(`${bounds.startDate}T12:00:00`), "d MMM", { locale: es })} – ${format(new Date(`${bounds.endDate}T12:00:00`), "d MMM", { locale: es })}`
+                            : " · Sin plan anual: todo el año"}
                         </span>
                         <button
                           type="button"
@@ -368,8 +387,8 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
               </button>
             </form>
             <p className="annual-plan-help">
-              La secuencia de cada fecha ancla solo llena el año calendario de esa fecha. Los años sin ancla quedan sin
-              rotación.
+              La secuencia de cada fecha ancla usa los límites de la secuencia principal del plan anual de ese año y
+              nunca sobrepasa el año calendario. Los años sin ancla quedan sin rotación.
             </p>
           </div>
         )}

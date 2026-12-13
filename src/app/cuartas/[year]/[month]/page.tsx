@@ -14,7 +14,9 @@ import {
   getCuartasRotationYear,
   type CuartasCoveredShift,
   type CuartasRotation,
+  type CuartasSequenceBounds,
 } from "@/lib/calendar/cuartas"
+import { somaAnnualPlanSchema } from "@/lib/calendar/annual-plan"
 import { getCurrentCuartasMonthPath, isPublicShareRequest } from "@/lib/calendar/shared-access"
 import type { SomaStatus } from "@/lib/calendar/types"
 import { formatLongDate, getEntryTone, getVisibleDays, toDateKey } from "@/lib/calendar/utils"
@@ -59,8 +61,9 @@ export default async function SharedCuartasMonthPage({ params }: PageProps) {
   const rangeStart = new Date(`${gridStart}T00:00:00.000Z`)
   const rangeEnd = new Date(`${gridEnd}T00:00:00.000Z`)
 
-  const [settings, shifts] = await Promise.all([
+  const [settings, planSettings, shifts] = await Promise.all([
     prisma.appSetting.findMany({ where: { key: { startsWith: CUARTAS_ROTATION_KEY_PREFIX } } }),
+    prisma.appSetting.findMany({ where: { key: { startsWith: "soma.annualPlan." } } }),
     prisma.shift.findMany({
       where: { date: { gte: rangeStart, lte: rangeEnd }, work: { name: CUARTAS_WORK_NAME } },
       orderBy: [{ date: "asc" }, { period: "asc" }],
@@ -72,7 +75,14 @@ export default async function SharedCuartasMonthPage({ params }: PageProps) {
     const parsed = cuartasRotationSchema.safeParse(setting.value)
     if (parsed.success) rotationsByYear.set(getCuartasRotationYear(parsed.data), parsed.data)
   }
-  const rotationByDate = getCuartasRotationDays(rotationsByYear, gridStart, gridEnd)
+  const boundsByYear = new Map<number, CuartasSequenceBounds>()
+  for (const setting of planSettings) {
+    const parsed = somaAnnualPlanSchema.safeParse(setting.value)
+    if (parsed.success) {
+      boundsByYear.set(parsed.data.year, { startDate: parsed.data.mainStartDate, endDate: parsed.data.mainEndDate })
+    }
+  }
+  const rotationByDate = getCuartasRotationDays(rotationsByYear, boundsByYear, gridStart, gridEnd)
 
   const coveredByDate = new Map<string, CuartasCoveredShift[]>()
   for (const shift of shifts) {

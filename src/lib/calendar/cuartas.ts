@@ -16,16 +16,20 @@ export const cuartasRotationSchema = z.object({
 
 export type CuartasRotation = z.infer<typeof cuartasRotationSchema>
 
-export function getCuartasRotationYear(rotation: CuartasRotation) {
+export function getCuartasRotationYear(rotation: Pick<CuartasRotation, "anchorDate">) {
   return Number(rotation.anchorDate.slice(0, 4))
 }
 
+export type CuartasSequenceBounds = { startDate: string; endDate: string }
+
 /**
- * La secuencia de cada ancla solo es válida dentro del año calendario de su
- * fecha ancla; los días de años sin ancla quedan sin rotación.
+ * La secuencia de Cuartas usa los mismos límites que la secuencia principal
+ * del plan anual de su año (si existe); nunca sobrepasa el año calendario de
+ * su ancla y los días fuera de los límites quedan sin rotación.
  */
 export function getCuartasRotationDays(
   rotations: ReadonlyMap<number, CuartasRotation>,
+  boundsByYear: ReadonlyMap<number, CuartasSequenceBounds>,
   startDate: string,
   endDate: string,
 ) {
@@ -36,8 +40,13 @@ export function getCuartasRotationDays(
   for (let year = startYear; year <= endYear; year += 1) {
     const rotation = rotations.get(year)
     if (!rotation) continue
-    const clampedStart = startDate > `${year}-01-01` ? startDate : `${year}-01-01`
-    const clampedEnd = endDate < `${year}-12-31` ? endDate : `${year}-12-31`
+    const bounds = boundsByYear.get(year)
+    const boundStart = bounds?.startDate ?? `${year}-01-01`
+    const boundEnd = bounds?.endDate ?? `${year}-12-31`
+    const yearStart = boundStart > `${year}-01-01` ? boundStart : `${year}-01-01`
+    const yearEnd = boundEnd < `${year}-12-31` ? boundEnd : `${year}-12-31`
+    const clampedStart = startDate > yearStart ? startDate : yearStart
+    const clampedEnd = endDate < yearEnd ? endDate : yearEnd
     if (clampedStart > clampedEnd) continue
     for (const day of generateSomaRotation(clampedStart, clampedEnd, rotation.anchorDate, rotation.anchorStatus)) {
       statusByDate.set(day.date, day.status)
