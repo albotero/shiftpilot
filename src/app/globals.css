@@ -705,6 +705,33 @@ a {
   font-size: 9px;
 }
 
+.coverage-period-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 2px 0;
+}
+
+.coverage-period-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.coverage-period-dates .form-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+}
+
+.coverage-period-dates .date-input-control {
+  width: 150px;
+}
+
 .coverage-summary-table {
   width: 100%;
   border-collapse: collapse;

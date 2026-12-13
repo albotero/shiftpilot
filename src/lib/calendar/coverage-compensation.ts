@@ -9,6 +9,15 @@ export const DEFAULT_COVERED_SHIFT_RATE_HISTORY = [
 
 export type CoveredShiftRate = { effectiveFrom: string; amountThousands: number }
 
+export type CoveredShiftDateRange = { startDate: string; endDate: string }
+
+export type CoveredShiftPeriod = Date | CoveredShiftDateRange
+
+export function isDateInCoveredShiftPeriod(date: string, period: CoveredShiftPeriod) {
+  if (period instanceof Date) return isSameMonth(new Date(`${date}T12:00:00`), period)
+  return date >= period.startDate && date <= period.endDate
+}
+
 export type CoveredShiftRow = {
   anesthesiologist: string
   jornadas: number
@@ -64,7 +73,7 @@ export function getCoveredShiftRateForDate(rates: CoveredShiftRate[], date: stri
 
 export function getCoveredShiftDetails(
   entries: CalendarEntry[],
-  month: Date,
+  period: CoveredShiftPeriod,
   rates: CoveredShiftRate[],
 ): CoveredShiftDetail[] {
   return entries
@@ -72,7 +81,7 @@ export function getCoveredShiftDetails(
       (entry) =>
         entry.kind === "SOMA" &&
         entry.status === "TURNO_OTRA_PERSONA" &&
-        isSameMonth(new Date(`${entry.date}T12:00:00`), month),
+        isDateInCoveredShiftPeriod(entry.date, period),
     )
     .map((entry) => {
       const jornadas = entry.period === "AM + PM" || entry.period === "NOCHE" ? 2 : 1
@@ -95,12 +104,12 @@ export function getCoveredShiftDetails(
 
 export function getCoveredShiftSummary(
   entries: CalendarEntry[],
-  month: Date,
+  period: CoveredShiftPeriod,
   rates: CoveredShiftRate[],
 ): CoveredShiftSummary {
   const totalsByAnesthesiologist = new Map<string, { jornadas: number; totalAmountThousands: number }>()
 
-  for (const shift of getCoveredShiftDetails(entries, month, rates)) {
+  for (const shift of getCoveredShiftDetails(entries, period, rates)) {
     const total = totalsByAnesthesiologist.get(shift.anesthesiologist) ?? {
       jornadas: 0,
       totalAmountThousands: 0,

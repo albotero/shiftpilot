@@ -1,9 +1,10 @@
 "use client"
 
 import { Fragment, useEffect, useState } from "react"
-import { format } from "date-fns"
+import { endOfMonth, format, startOfMonth } from "date-fns"
 import { es } from "date-fns/locale"
 import { Share2 } from "lucide-react"
+import { DateInput } from "@/components/forms/DateInput"
 import type { CalendarEntry } from "@/lib/calendar/types"
 import {
   DEFAULT_COVERED_SHIFT_RATE_THOUSANDS,
@@ -11,26 +12,40 @@ import {
   getCoveredShiftDetails,
   getCoveredShiftSummary,
   normalizeCoveredShiftRates,
+  type CoveredShiftPeriod,
   type CoveredShiftRate,
 } from "@/lib/calendar/coverage-compensation"
-import { buildCoveredShiftShareText } from "@/lib/calendar/covered-shift-share"
+import { buildCoveredShiftShareText, formatCoveredShiftPeriodLabel } from "@/lib/calendar/covered-shift-share"
 
 function formatThousandsCop(amountThousands: number) {
   return new Intl.NumberFormat("es-CO", { maximumFractionDigits: 3 }).format(amountThousands)
 }
 
+const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/
+
 export function CoveredShiftSummary({ entries, month }: { entries: CalendarEntry[]; month: Date }) {
   const [rate, setRate] = useState(DEFAULT_COVERED_SHIFT_RATE_THOUSANDS)
   const [rates, setRates] = useState<CoveredShiftRate[]>(() => [...DEFAULT_COVERED_SHIFT_RATE_HISTORY])
   const [includeDateDetails, setIncludeDateDetails] = useState(false)
+  const [includeAmounts, setIncludeAmounts] = useState(true)
+  const [periodMode, setPeriodMode] = useState<"month" | "range">("month")
+  const [rangeStart, setRangeStart] = useState("")
+  const [rangeEnd, setRangeEnd] = useState("")
   const monthKey = format(month, "yyyy-MM")
-  const [selection, setSelection] = useState<{ monthKey: string; ids: Set<string> }>(() => ({
-    monthKey,
+  const rangeComplete = isoDatePattern.test(rangeStart) && isoDatePattern.test(rangeEnd)
+  const rangeValid = rangeComplete && rangeStart <= rangeEnd
+  const period: CoveredShiftPeriod | null =
+    periodMode === "month" ? month : rangeValid ? { startDate: rangeStart, endDate: rangeEnd } : null
+  const periodKey = periodMode === "month" ? monthKey : `${rangeStart}:${rangeEnd}`
+  const [selection, setSelection] = useState<{ periodKey: string; ids: Set<string> }>(() => ({
+    periodKey,
     ids: new Set(),
   }))
-  const selectedShiftIds = selection.monthKey === monthKey ? selection.ids : new Set<string>()
-  const shifts = getCoveredShiftDetails(entries, month, rates)
-  const summary = getCoveredShiftSummary(entries, month, rates)
+  const selectedShiftIds = selection.periodKey === periodKey ? selection.ids : new Set<string>()
+  const shifts = period ? getCoveredShiftDetails(entries, period, rates) : []
+  const summary = period
+    ? getCoveredShiftSummary(entries, period, rates)
+    : { rows: [], totalJornadas: 0, totalAmountThousands: 0 }
   const shiftsByAnesthesiologist = new Map<string, typeof shifts>()
   for (const shift of shifts) {
     const personShifts = shiftsByAnesthesiologist.get(shift.anesthesiologist) ?? []
@@ -54,30 +69,37 @@ export function CoveredShiftSummary({ entries, month }: { entries: CalendarEntry
     return () => controller.abort()
   }, [])
 
+  function selectRangeMode() {
+    setPeriodMode("range")
+    if (!rangeStart) setRangeStart(format(startOfMonth(month), "yyyy-MM-dd"))
+    if (!rangeEnd) setRangeEnd(format(endOfMonth(month), "yyyy-MM-dd"))
+  }
+
   function toggleAnesthesiologist(anesthesiologist: string) {
     const personShifts = shiftsByAnesthesiologist.get(anesthesiologist) ?? []
     setSelection((current) => {
-      const next = new Set(current.monthKey === monthKey ? current.ids : [])
+      const next = new Set(current.periodKey === periodKey ? current.ids : [])
       if (personShifts.some((shift) => next.has(shift.id))) {
         personShifts.forEach((shift) => next.delete(shift.id))
       } else {
         personShifts.forEach((shift) => next.add(shift.id))
       }
-      return { monthKey, ids: next }
+      return { periodKey, ids: next }
     })
   }
 
   function toggleShift(id: string) {
     setSelection((current) => {
-      const next = new Set(current.monthKey === monthKey ? current.ids : [])
+      const next = new Set(current.periodKey === periodKey ? current.ids : [])
       if (next.has(id)) next.delete(id)
       else next.add(id)
-      return { monthKey, ids: next }
+      return { periodKey, ids: next }
     })
   }
 
   function shareSelectedShifts() {
-    const text = buildCoveredShiftShareText(shifts, selectedShiftIds, month, includeDateDetails)
+    if (!period) return
+    const text = buildCoveredShiftShareText(shifts, selectedShiftIds, period, { includeDateDetails, includeAmounts })
     if (!text) return
 
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer")
@@ -88,11 +110,57 @@ export function CoveredShiftSummary({ entries, month }: { entries: CalendarEntry
       <div className="coverage-summary-heading">
         <div>
           <p className="eyebrow">Turnos cubiertos</p>
-          <h2 id="coverage-summary-title">Anestesiólogos · {format(month, "MMMM yyyy", { locale: es })}</h2>
+          <h2 id="coverage-summary-title">
+            Anestesiólogos · {period ? formatCoveredShiftPeriodLabel(period) : "rango de fechas"}
+          </h2>
         </div>
         <span className="coverage-summary-rate">{formatThousandsCop(rate)} mil COP por jornada</span>
       </div>
       <p className="coverage-summary-note">Cada jornada equivale a 6 h; NOCHE y AM + PM cuentan como 2.</p>
+      <div className="coverage-period-controls" role="group" aria-label="Período del reporte">
+        <label className="coverage-share-toggle">
+          <input
+            type="radio"
+            name="coverage-period-mode"
+            checked={periodMode === "month"}
+            onChange={() => setPeriodMode("month")}
+          />
+          Mes del calendario
+        </label>
+        <label className="coverage-share-toggle">
+          <input type="radio" name="coverage-period-mode" checked={periodMode === "range"} onChange={selectRangeMode} />
+          Entre dos fechas
+        </label>
+        {periodMode === "range" && (
+          <div className="coverage-period-dates">
+            <div className="form-field">
+              <label htmlFor="coverage-range-start">Desde</label>
+              <DateInput
+                id="coverage-range-start"
+                ariaLabel="Inicio del rango de turnos cubiertos"
+                value={rangeStart}
+                onChange={setRangeStart}
+              />
+            </div>
+            <div className="form-field">
+              <label htmlFor="coverage-range-end">Hasta</label>
+              <DateInput
+                id="coverage-range-end"
+                ariaLabel="Fin del rango de turnos cubiertos"
+                value={rangeEnd}
+                onChange={setRangeEnd}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+      {periodMode === "range" && !rangeValid && (
+        <p className="form-error" role="alert">
+          {rangeComplete
+            ? "La fecha inicial debe ser anterior o igual a la final."
+            : "Completa ambas fechas para ver los turnos cubiertos del rango."}
+        </p>
+      )}
       {summary.rows.length > 0 ? (
         <table className="coverage-summary-table">
           <thead>
@@ -168,7 +236,9 @@ export function CoveredShiftSummary({ entries, month }: { entries: CalendarEntry
           </tfoot>
         </table>
       ) : (
-        <p className="coverage-summary-empty">Sin turnos cubiertos en este mes.</p>
+        <p className="coverage-summary-empty">
+          {periodMode === "month" ? "Sin turnos cubiertos en este mes." : "Sin turnos cubiertos en este rango."}
+        </p>
       )}
       <div className="coverage-share-actions">
         <label className="coverage-share-toggle">
@@ -178,6 +248,14 @@ export function CoveredShiftSummary({ entries, month }: { entries: CalendarEntry
             onChange={(event) => setIncludeDateDetails(event.target.checked)}
           />
           Incluir desglose por fecha
+        </label>
+        <label className="coverage-share-toggle">
+          <input
+            type="checkbox"
+            checked={includeAmounts}
+            onChange={(event) => setIncludeAmounts(event.target.checked)}
+          />
+          Incluir valores (desmarca para compartir solo jornadas)
         </label>
         <button
           type="button"
