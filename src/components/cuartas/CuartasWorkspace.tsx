@@ -530,19 +530,22 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
             </fieldset>
             <div className="form-field">
               <label htmlFor="cuartas-anesthesiologist">Quién cubre</label>
-              <input
+              <select
                 id="cuartas-anesthesiologist"
-                list="cuartas-people"
                 value={dialogAnesthesiologist}
                 onChange={(event) => setDialogAnesthesiologist(event.target.value)}
-                placeholder="Nombre del anestesiólogo"
                 required={dialogPeriods.size > 0}
-              />
-              <datalist id="cuartas-people">
+              >
+                <option value="">Selecciona anestesiólogo</option>
+                {dialogAnesthesiologist && !people.some((person) => person.name === dialogAnesthesiologist) && (
+                  <option value={dialogAnesthesiologist}>{dialogAnesthesiologist}</option>
+                )}
                 {people.map((person) => (
-                  <option key={person.id} value={person.name} />
+                  <option key={person.id} value={person.name}>
+                    {person.name}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
             {error && (
               <p className="form-error" role="alert">
