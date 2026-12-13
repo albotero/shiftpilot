@@ -67,7 +67,7 @@ export async function POST(request: Request) {
             date: shiftDate,
             period,
             status: "TURNO_OTRA_PERSONA",
-            durationHours: period === "NOCHE" ? 12 : 6,
+            durationHours: 6,
             manualOverride: true,
             anesthesiologist,
           },

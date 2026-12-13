@@ -16,3 +16,8 @@ export function getSharedMonthUrl(date: Date, shareBaseUrl: string | null) {
   const path = `/${format(date, "yyyy")}/${format(date, "MM")}`
   return shareBaseUrl ? `${shareBaseUrl}${path}` : path
 }
+
+export function getSharedCuartasMonthUrl(date: Date, shareBaseUrl: string | null) {
+  const path = `/cuartas/${format(date, "yyyy")}/${format(date, "MM")}`
+  return shareBaseUrl ? `${shareBaseUrl}${path}` : path
+}

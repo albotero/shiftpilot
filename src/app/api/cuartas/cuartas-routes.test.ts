@@ -4,14 +4,14 @@ const { prismaMock } = vi.hoisted(() => ({
   prismaMock: {
     work: { findUnique: vi.fn(), upsert: vi.fn() },
     shift: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), delete: vi.fn() },
-    appSetting: { findUnique: vi.fn(), upsert: vi.fn() },
+    appSetting: { findMany: vi.fn(), findUnique: vi.fn(), upsert: vi.fn(), delete: vi.fn() },
     $transaction: vi.fn(),
   },
 }))
 
 vi.mock("@/server/db", () => ({ prisma: prismaMock }))
 
-import { GET as getRotation, PUT as putRotation } from "./rotation/route"
+import { DELETE as deleteRotation, GET as getRotation, PUT as putRotation } from "./rotation/route"
 import { DELETE as deleteShift, GET as getShifts, POST as createShifts } from "./shifts/route"
 
 const cuartasWork = { id: "cuartas-work", name: "Cuartas" }
@@ -33,17 +33,35 @@ beforeEach(() => {
 })
 
 describe("Cuartas rotation route", () => {
-  it("returns null before the anchor is configured and saves it afterwards", async () => {
-    prismaMock.appSetting.findUnique.mockResolvedValue(null)
-    expect(await (await getRotation()).json()).toBeNull()
+  it("lists one anchor per year sorted by date", async () => {
+    prismaMock.appSetting.findMany.mockResolvedValue([
+      { key: "cuartas.rotation.2027", value: { anchorDate: "2027-01-20", anchorStatus: "TURNO" } },
+      { key: "cuartas.rotation.2026", value: rotation },
+      { key: "cuartas.rotation.1800", value: { bogus: true } },
+    ])
 
-    const response = await putRotation(jsonRequest("PUT", rotation))
+    const response = await getRotation()
+
+    expect(await response.json()).toEqual([rotation, { anchorDate: "2027-01-20", anchorStatus: "TURNO" }])
+  })
+
+  it("stores each anchor under the key of its own year", async () => {
+    const response = await putRotation(jsonRequest("PUT", { anchorDate: "2027-01-20", anchorStatus: "TURNO" }))
     expect(response.status).toBe(200)
     expect(prismaMock.appSetting.upsert).toHaveBeenCalledWith({
-      where: { key: "cuartas.rotation" },
-      create: { key: "cuartas.rotation", value: rotation },
-      update: { value: rotation },
+      where: { key: "cuartas.rotation.2027" },
+      create: { key: "cuartas.rotation.2027", value: { anchorDate: "2027-01-20", anchorStatus: "TURNO" } },
+      update: { value: { anchorDate: "2027-01-20", anchorStatus: "TURNO" } },
     })
+  })
+
+  it("deletes the anchor of a single year", async () => {
+    prismaMock.appSetting.delete.mockResolvedValue({})
+    const response = await deleteRotation(
+      new Request("http://localhost/api/cuartas/rotation?year=2026", { method: "DELETE" }),
+    )
+    expect(response.status).toBe(200)
+    expect(prismaMock.appSetting.delete).toHaveBeenCalledWith({ where: { key: "cuartas.rotation.2026" } })
   })
 
   it("rejects an invalid anchor status", async () => {
@@ -68,7 +86,7 @@ describe("Cuartas covered shifts route", () => {
     }))
 
     const response = await createShifts(
-      jsonRequest("POST", { date: "2026-02-10", periods: ["AM", "PM", "NOCHE"], anesthesiologist: "Yo" }),
+      jsonRequest("POST", { date: "2026-02-10", periods: ["AM", "PM"], anesthesiologist: "Yo" }),
     )
     const result = await response.json()
 
@@ -78,14 +96,14 @@ describe("Cuartas covered shifts route", () => {
       create: { name: "Cuartas" },
       update: {},
     })
-    expect(prismaMock.shift.upsert).toHaveBeenCalledTimes(3)
+    expect(prismaMock.shift.upsert).toHaveBeenCalledTimes(2)
     expect(prismaMock.shift.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         create: expect.objectContaining({
           workId: cuartasWork.id,
-          period: "NOCHE",
+          period: "PM",
           status: "TURNO_OTRA_PERSONA",
-          durationHours: 12,
+          durationHours: 6,
           manualOverride: true,
           anesthesiologist: "Yo",
         }),
@@ -94,8 +112,15 @@ describe("Cuartas covered shifts route", () => {
     expect(result).toEqual([
       { id: "shift-AM", date: "2026-02-10", period: "AM", anesthesiologist: "Yo" },
       { id: "shift-PM", date: "2026-02-10", period: "PM", anesthesiologist: "Yo" },
-      { id: "shift-NOCHE", date: "2026-02-10", period: "NOCHE", anesthesiologist: "Yo" },
     ])
+  })
+
+  it("rejects NOCHE because Cuartas shifts only have AM and PM", async () => {
+    const response = await createShifts(
+      jsonRequest("POST", { date: "2026-02-10", periods: ["NOCHE"], anesthesiologist: "Yo" }),
+    )
+    expect(response.status).toBe(400)
+    expect(prismaMock.shift.upsert).not.toHaveBeenCalled()
   })
 
   it("only deletes shifts that belong to the Cuartas work", async () => {

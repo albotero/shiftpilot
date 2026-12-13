@@ -1,15 +1,21 @@
 "use client"
 
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react"
 import { addMonths, format, isToday, subMonths } from "date-fns"
-import { ArrowLeft, ArrowRight, CalendarRange, Save, Trash2, X } from "lucide-react"
+import { es } from "date-fns/locale"
+import { ArrowLeft, ArrowRight, CalendarRange, Save, Share2, Trash2, X } from "lucide-react"
 import { CoveredShiftSummary } from "@/components/calendar/CoveredShiftSummary"
 import { DateInput } from "@/components/forms/DateInput"
-import { somaTurnoIncludesNight } from "@/lib/calendar/annual-plan"
 import { getColombianHoliday } from "@/lib/calendar/colombian-holidays"
-import type { CuartasCoveredShift, CuartasRotation, CuartasShiftPeriod } from "@/lib/calendar/cuartas"
-import { generateSomaRotation } from "@/lib/calendar/soma-rotation"
+import {
+  getCuartasRotationDays,
+  getCuartasRotationYear,
+  type CuartasCoveredShift,
+  type CuartasRotation,
+  type CuartasShiftPeriod,
+} from "@/lib/calendar/cuartas"
 import type { CalendarEntry, SomaStatus } from "@/lib/calendar/types"
+import { getSharedCuartasMonthUrl } from "@/lib/calendar/share-url"
 import { formatLongDate, getEntryTone, getVisibleDays, toDateKey } from "@/lib/calendar/utils"
 
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
@@ -21,9 +27,20 @@ function rotationTone(status: SomaStatus) {
   return getEntryTone({ id: "", date: "", kind: "SOMA", title: "", status })
 }
 
-export function CuartasWorkspace() {
+// Phones get the native share sheet; desktop keeps opening the shared month in a new tab.
+function shareMonth(event: MouseEvent<HTMLAnchorElement>, title: string) {
+  const url = event.currentTarget.href
+  if (typeof navigator.share !== "function" || !window.matchMedia("(pointer: coarse)").matches) return
+  event.preventDefault()
+  navigator.share({ title, url }).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return
+    window.open(url, "_blank", "noreferrer")
+  })
+}
+
+export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null }) {
   const [activeDate, setActiveDate] = useState(() => new Date())
-  const [rotation, setRotation] = useState<CuartasRotation | null>(null)
+  const [rotations, setRotations] = useState<CuartasRotation[]>([])
   const [rotationLoaded, setRotationLoaded] = useState(false)
   const [coveredShifts, setCoveredShifts] = useState<CuartasCoveredShift[]>([])
   const [people, setPeople] = useState<ReplacementPerson[]>([])
@@ -42,14 +59,8 @@ export function CuartasWorkspace() {
   const gridEnd = toDateKey(visibleDays[visibleDays.length - 1])
   const activeMonth = format(activeDate, "yyyy-MM")
 
-  const rotationByDate = !rotation
-    ? new Map<string, SomaStatus>()
-    : new Map(
-        generateSomaRotation(gridStart, gridEnd, rotation.anchorDate, rotation.anchorStatus).map((day) => [
-          day.date,
-          day.status,
-        ]),
-      )
+  const rotationsByYear = new Map(rotations.map((rotation) => [getCuartasRotationYear(rotation), rotation]))
+  const rotationByDate = getCuartasRotationDays(rotationsByYear, gridStart, gridEnd)
 
   const coveredByDate = new Map<string, CuartasCoveredShift[]>()
   for (const shift of coveredShifts) {
@@ -80,16 +91,11 @@ export function CuartasWorkspace() {
     fetch("/api/cuartas/rotation", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("No se pudo consultar la rotación de Cuartas.")
-        const saved = (await response.json()) as CuartasRotation | null
+        const saved = (await response.json()) as CuartasRotation[]
         if (controller.signal.aborted) return
-        setRotation(saved)
+        setRotations(saved)
         setRotationLoaded(true)
-        if (saved) {
-          setAnchorDate(saved.anchorDate)
-          setAnchorStatus(saved.anchorStatus)
-        } else {
-          setConfigOpen(true)
-        }
+        if (saved.length === 0) setConfigOpen(true)
       })
       .catch((loadError) => {
         if (controller.signal.aborted) return
@@ -129,11 +135,36 @@ export function CuartasWorkspace() {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? "No se pudo guardar la rotación.")
-      setRotation(result as CuartasRotation)
-      setConfigOpen(false)
-      setMessage("Rotación de Cuartas guardada.")
+      const saved = result as CuartasRotation
+      const savedYear = getCuartasRotationYear(saved)
+      setRotations((current) => [
+        ...current.filter((rotation) => getCuartasRotationYear(rotation) !== savedYear),
+        saved,
+      ])
+      setAnchorDate("")
+      setAnchorStatus("")
+      setMessage(`Fecha ancla de ${savedYear} guardada; la secuencia solo llena ese año.`)
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "No se pudo guardar la rotación.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function deleteRotation(rotation: CuartasRotation) {
+    const year = getCuartasRotationYear(rotation)
+    if (!window.confirm(`¿Eliminar la fecha ancla de ${year}? El año quedará sin rotación de Cuartas.`)) return
+    setSaving(true)
+    setError("")
+    setMessage("")
+    try {
+      const response = await fetch(`/api/cuartas/rotation?year=${year}`, { method: "DELETE" })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? "No se pudo eliminar la fecha ancla.")
+      setRotations((current) => current.filter((item) => getCuartasRotationYear(item) !== year))
+      setMessage(`Fecha ancla de ${year} eliminada.`)
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "No se pudo eliminar la fecha ancla.")
     } finally {
       setSaving(false)
     }
@@ -220,8 +251,7 @@ export function CuartasWorkspace() {
 
   const dialogStatus = dialogDate ? rotationByDate.get(dialogDate) : undefined
   const dialogHasExistingCoverage = dialogDate ? (coveredByDate.get(dialogDate)?.length ?? 0) > 0 : false
-  const dialogPeriodOptions: CuartasShiftPeriod[] =
-    dialogDate && somaTurnoIncludesNight(dialogDate) ? ["AM", "PM", "NOCHE"] : ["AM", "PM"]
+  const dialogPeriodOptions: CuartasShiftPeriod[] = ["AM", "PM"]
 
   return (
     <>
@@ -257,6 +287,20 @@ export function CuartasWorkspace() {
                 <ArrowRight size={16} />
               </button>
             </div>
+            <a
+              className="calendar-share-button"
+              href={getSharedCuartasMonthUrl(activeDate, shareBaseUrl)}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Compartir calendario de Cuartas"
+              title="Compartir calendario de Cuartas"
+              onClick={(event) =>
+                shareMonth(event, `Turnos de Cuartas ${format(activeDate, "MMMM yyyy", { locale: es })}`)
+              }
+            >
+              <Share2 size={15} />
+              <span>Compartir</span>
+            </a>
             <button className="today-button" onClick={() => setConfigOpen((open) => !open)} aria-expanded={configOpen}>
               Fecha ancla
             </button>
@@ -264,40 +308,74 @@ export function CuartasWorkspace() {
         </div>
 
         {configOpen && (
-          <form className="cuartas-config" onSubmit={saveRotation}>
-            <div className="form-field">
-              <label htmlFor="cuartas-anchor-date">Fecha ancla de la rotación</label>
-              <DateInput
-                id="cuartas-anchor-date"
-                ariaLabel="Fecha ancla de la rotación de Cuartas"
-                value={anchorDate}
-                onChange={setAnchorDate}
-                required
-              />
-            </div>
-            <label className="form-field">
-              <span>Estado en la fecha ancla</span>
-              <select
-                value={anchorStatus}
-                onChange={(event) => setAnchorStatus(event.target.value as CuartasRotation["anchorStatus"] | "")}
-                required
-              >
-                <option value="">Selecciona un estado</option>
-                {anchorStatusOptions.map((status) => (
-                  <option value={status} key={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button type="submit" className="submit-button" disabled={saving}>
-              <Save size={14} /> Guardar rotación
-            </button>
-          </form>
+          <div className="cuartas-config-panel">
+            {rotations.length > 0 && (
+              <ul className="cuartas-anchor-list">
+                {[...rotations]
+                  .sort((left, right) => right.anchorDate.localeCompare(left.anchorDate))
+                  .map((rotation) => {
+                    const year = getCuartasRotationYear(rotation)
+                    return (
+                      <li key={year}>
+                        <span className="cuartas-anchor-year">{year}</span>
+                        <span className="cuartas-anchor-detail">
+                          Ancla {format(new Date(`${rotation.anchorDate}T12:00:00`), "d MMM", { locale: es })} ·{" "}
+                          {rotation.anchorStatus}
+                        </span>
+                        <button
+                          type="button"
+                          className="icon-button danger"
+                          aria-label={`Eliminar la fecha ancla de ${year}`}
+                          title="Eliminar"
+                          onClick={() => void deleteRotation(rotation)}
+                          disabled={saving}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </li>
+                    )
+                  })}
+              </ul>
+            )}
+            <form className="cuartas-config" onSubmit={saveRotation}>
+              <div className="form-field">
+                <label htmlFor="cuartas-anchor-date">Fecha ancla (una por año)</label>
+                <DateInput
+                  id="cuartas-anchor-date"
+                  ariaLabel="Fecha ancla de la rotación de Cuartas"
+                  value={anchorDate}
+                  onChange={setAnchorDate}
+                  required
+                />
+              </div>
+              <label className="form-field">
+                <span>Estado en la fecha ancla</span>
+                <select
+                  value={anchorStatus}
+                  onChange={(event) => setAnchorStatus(event.target.value as CuartasRotation["anchorStatus"] | "")}
+                  required
+                >
+                  <option value="">Selecciona un estado</option>
+                  {anchorStatusOptions.map((status) => (
+                    <option value={status} key={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="submit" className="submit-button" disabled={saving}>
+                <Save size={14} /> Guardar rotación
+              </button>
+            </form>
+            <p className="annual-plan-help">
+              La secuencia de cada fecha ancla solo llena el año calendario de esa fecha. Los años sin ancla quedan sin
+              rotación.
+            </p>
+          </div>
         )}
 
-        {rotationLoaded && !rotation && !configOpen && (
-          <p className="coverage-summary-empty">Configura la fecha ancla para generar la rotación de Cuartas.</p>
+        {rotationLoaded && rotations.length === 0 && !configOpen && (
+          <p className="coverage-summary-empty">Configura una fecha ancla por año para generar la rotación de Cuartas.</p>
         )}
         {message && (
           <p className="annual-plan-message" role="status">
@@ -322,7 +400,6 @@ export function CuartasWorkspace() {
               const status = rotationByDate.get(date)
               const holiday = getColombianHoliday(date)
               const dayCovered = coveredByDate.get(date) ?? []
-              const showNight = status === "TURNO" && somaTurnoIncludesNight(date)
               const inMonth = date.slice(0, 7) === activeMonth
               return (
                 <div
@@ -349,23 +426,26 @@ export function CuartasWorkspace() {
                     </span>
                   )}
                   <span className="day-entries">
-                    {status && status !== "LIBRE" && (
-                      <span className={`day-entry ${rotationTone(status)}`}>
-                        <span className="day-entry-label">{status}</span>
-                      </span>
-                    )}
-                    {showNight && (
-                      <span className={`day-entry ${rotationTone("NOCHE")}`}>
-                        <span className="day-entry-label">NOCHE</span>
-                      </span>
-                    )}
-                    {dayCovered.map((shift) => (
-                      <span key={shift.id} className="day-entry other-shift">
-                        <span className="day-entry-label">
-                          {shift.anesthesiologist} {shift.period}
+                    {(["AM", "PM"] as const).map((period) => {
+                      const covered = dayCovered.find((shift) => shift.period === period)
+                      if (covered) {
+                        return (
+                          <span key={period} className="day-entry other-shift">
+                            <span className="day-entry-label">
+                              {covered.anesthesiologist} {period}
+                            </span>
+                          </span>
+                        )
+                      }
+                      if (!status || status === "LIBRE") return null
+                      return (
+                        <span key={period} className={`day-entry ${rotationTone(status)}`}>
+                          <span className="day-entry-label">
+                            {status} {period}
+                          </span>
                         </span>
-                      </span>
-                    ))}
+                      )
+                    })}
                   </span>
                 </div>
               )

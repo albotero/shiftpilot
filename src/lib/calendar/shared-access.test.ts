@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { getShareHost, shouldBlockPublicShareRequest } from "./shared-access"
+import { getShareHost, getSharedCuartasFallbackPath, shouldBlockPublicShareRequest } from "./shared-access"
 
 const shareBaseUrl = "https://calendario.albotero.com"
 
@@ -23,15 +23,26 @@ describe("shared access", () => {
   it("allows shared months and static assets on the public host", () => {
     expect(shouldBlockPublicShareRequest(request("/2026/10"))).toBe(false)
     expect(shouldBlockPublicShareRequest(request("/2026/10/"))).toBe(false)
+    expect(shouldBlockPublicShareRequest(request("/cuartas/2026/10"))).toBe(false)
     expect(shouldBlockPublicShareRequest(request("/_next/static/chunks/app.js"))).toBe(false)
     expect(shouldBlockPublicShareRequest(request("/favicon.ico", { method: "HEAD" }))).toBe(false)
   })
 
   it("blocks the rest of the app on the public host", () => {
-    for (const pathname of ["/", "/calendar", "/finance", "/api/calendar", "/2026/10/extra", "/_next/image"]) {
+    for (const pathname of ["/", "/calendar", "/cuartas", "/finance", "/api/calendar", "/2026/10/extra", "/_next/image"]) {
       expect(shouldBlockPublicShareRequest(request(pathname))).toBe(true)
     }
     expect(shouldBlockPublicShareRequest(request("/2026/10", { method: "POST" }))).toBe(true)
+  })
+
+  it("falls back to the current Cuartas month when the path misses or breaks year/month", () => {
+    const now = new Date(2026, 11, 12, 12)
+    expect(getSharedCuartasFallbackPath("/cuartas", now)).toBe("/cuartas/2026/12")
+    expect(getSharedCuartasFallbackPath("/cuartas/2027", now)).toBe("/cuartas/2026/12")
+    expect(getSharedCuartasFallbackPath("/cuartas/abc/de", now)).toBe("/cuartas/2026/12")
+    expect(getSharedCuartasFallbackPath("/cuartas/2027/01", now)).toBeNull()
+    expect(getSharedCuartasFallbackPath("/2026/10", now)).toBeNull()
+    expect(getSharedCuartasFallbackPath("/calendar", now)).toBeNull()
   })
 
   it("treats any request coming through Cloudflare as public", () => {
