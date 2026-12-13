@@ -339,9 +339,10 @@ export function SomaAnnualPlanForm() {
         <p className="annual-plan-help">
           El ciclo alterno R2 · R1 · TURNO ocupa el intervalo entre planes anuales. Si eliges “Sin secuencia especial”,
           ese intervalo queda sin programar; las vacaciones se agregan cuando se solicitan, en semanas completas.
-          Festivos colombianos y reglas de fin de semana se aplican automáticamente. Al actualizar o eliminar un plan,
-          solo se regeneran o eliminan las jornadas automáticas; las jornadas con cambios manuales, notas, coberturas o
-          recordatorios se conservan.
+          Festivos colombianos y reglas de fin de semana se aplican automáticamente. Desde 2027 los días TURNO ya no
+          generan jornada NOCHE automática; las noches de 2026 y anteriores se conservan. Al actualizar o eliminar un
+          plan, solo se regeneran o eliminan las jornadas automáticas; las jornadas con cambios manuales, notas,
+          coberturas o recordatorios se conservan.
         </p>
         {message && (
           <p className="annual-plan-message" role="status">

@@ -1,5 +1,10 @@
 import { createCalendarEntrySchema, deleteCalendarEntrySchema } from "@/lib/calendar/create-schema"
-import { getSomaAutomaticStatus, somaAnnualPlanSchema, type SomaAnnualPlan } from "@/lib/calendar/annual-plan"
+import {
+  getSomaAutomaticStatus,
+  somaAnnualPlanSchema,
+  somaTurnoIncludesNight,
+  type SomaAnnualPlan,
+} from "@/lib/calendar/annual-plan"
 import type { CalendarEntry, ShiftPeriod } from "@/lib/calendar/types"
 import { prisma } from "@/server/db"
 
@@ -51,7 +56,9 @@ async function getSomaAnnualPlans() {
 function getAutomaticShiftStatus(date: string, period: ShiftRecordPeriod, plans: ReadonlyMap<number, SomaAnnualPlan>) {
   const rotationStatus = getSomaAutomaticStatus(date, plans)
   if (!rotationStatus || rotationStatus === "LIBRE") return undefined
-  if (period === "NOCHE") return rotationStatus === "TURNO" ? "NOCHE" : undefined
+  if (period === "NOCHE") {
+    return rotationStatus === "TURNO" && somaTurnoIncludesNight(date) ? "NOCHE" : undefined
+  }
   return rotationStatus
 }
 
@@ -603,7 +610,11 @@ export async function DELETE(request: Request) {
 
       const rotationStatus = getSomaAutomaticStatus(date, plans)
       const automaticStatus =
-        current.period === "NOCHE" ? (rotationStatus === "TURNO" ? "NOCHE" : "LIBRE") : rotationStatus
+        current.period === "NOCHE"
+          ? rotationStatus === "TURNO" && somaTurnoIncludesNight(date)
+            ? "NOCHE"
+            : "LIBRE"
+          : rotationStatus
       const restoredStatus = automaticStatus ?? "LIBRE"
 
       const shiftsToRestore = [current, ...(pairedShift ? [pairedShift] : [])]

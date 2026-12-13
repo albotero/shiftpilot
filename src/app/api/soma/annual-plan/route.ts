@@ -2,6 +2,7 @@ import {
   getSomaAnnualPlanKey,
   getSomaYearEndWindow,
   somaAnnualPlanSchema,
+  somaTurnoIncludesNight,
   type SomaAnnualPlan,
 } from "@/lib/calendar/annual-plan"
 import type { Prisma } from "@prisma/client"
@@ -27,7 +28,9 @@ function toPlannedShifts(days: ReturnType<typeof generateSomaRotation>): Planned
       status: day.status,
       durationHours: 6,
     }))
-    if (day.status === "TURNO") shifts.push({ date, period: "NOCHE", status: "NOCHE", durationHours: 12 })
+    if (day.status === "TURNO" && somaTurnoIncludesNight(day.date)) {
+      shifts.push({ date, period: "NOCHE", status: "NOCHE", durationHours: 12 })
+    }
     return shifts
   })
 }

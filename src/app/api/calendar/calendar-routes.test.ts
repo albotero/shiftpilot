@@ -643,6 +643,38 @@ describe("Soma calendar route integration", () => {
     expect(prismaMock.shift.delete).toHaveBeenCalledWith({ where: { id: manualR5.id } })
   })
 
+  it("removes a manual NOCHE on a 2027 TURNO day because nights end in 2026", async () => {
+    const plan2027 = {
+      ...plan2026,
+      year: 2027,
+      mainStartDate: "2027-10-01",
+      mainEndDate: "2027-10-01",
+      anchorDate: "2027-10-01",
+    }
+    const manualNight = {
+      ...automaticNight,
+      id: "manual-night-2027",
+      date: new Date("2027-10-01T00:00:00.000Z"),
+      manualOverride: true,
+    }
+    prismaMock.shift.findUnique.mockResolvedValue({ ...manualNight, work: somaWork })
+    prismaMock.shift.findMany.mockResolvedValue([manualNight])
+    prismaMock.appSetting.findMany.mockResolvedValue([{ key: "soma.annualPlan.2027", value: plan2027 }])
+
+    const response = await DELETE(
+      new Request("http://localhost/api/calendar", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: manualNight.id, kind: "SOMA" }),
+      }),
+    )
+    const result = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(result).toMatchObject({ restored: true, entries: [], removedIds: [manualNight.id] })
+    expect(prismaMock.shift.delete).toHaveBeenCalledWith({ where: { id: manualNight.id } })
+  })
+
   it("generates a 12-hour NOCHE row for each TURNO day in an annual plan", async () => {
     prismaMock.work.findUnique.mockResolvedValue(somaWork)
 

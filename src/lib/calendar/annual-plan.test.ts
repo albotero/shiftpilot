@@ -93,4 +93,23 @@ describe("annual Soma plan", () => {
     expect(nightDates).not.toContain("2026-10-02")
     expect(nightDates).not.toContain("2026-10-05")
   })
+
+  it("stops associating automatic nights with TURNO dates from 2027 onwards", () => {
+    const plan2027 = {
+      ...plan2026,
+      year: 2027,
+      mainStartDate: "2027-01-13",
+      mainEndDate: "2027-12-23",
+      anchorDate: "2027-10-01",
+    }
+    const nightDates = getSomaAutomaticNightDates(
+      new Map([
+        [2026, plan2026],
+        [2027, plan2027],
+      ]),
+    )
+
+    expect(nightDates).toContain("2026-10-01")
+    expect(nightDates.every((date) => date <= "2026-12-31")).toBe(true)
+  })
 })

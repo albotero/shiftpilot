@@ -108,6 +108,21 @@ describe("Annual plan modification", () => {
     expect(prismaMock.shift.deleteMany).not.toHaveBeenCalled()
     expect(result).toMatchObject({ removedShifts: 0, keptShifts: 0, insertedMainShifts: 3 })
   })
+
+  it("plans TURNO days without NOCHE shifts from 2027 onwards", async () => {
+    const response = await PUT(putRequest(plan2027))
+    const result = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(result).toMatchObject({ insertedMainShifts: 2 })
+    expect(prismaMock.shift.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({ period: "AM", status: "TURNO", durationHours: 6 }),
+        expect.objectContaining({ period: "PM", status: "TURNO", durationHours: 6 }),
+      ],
+      skipDuplicates: true,
+    })
+  })
 })
 
 describe("Annual plan deletion", () => {

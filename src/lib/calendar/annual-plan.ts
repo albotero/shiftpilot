@@ -68,6 +68,12 @@ export function getSomaAnnualPlanKey(year: number) {
   return `soma.annualPlan.${year}`
 }
 
+export const SOMA_LAST_NIGHT_DATE = "2026-12-31"
+
+export function somaTurnoIncludesNight(date: string) {
+  return date <= SOMA_LAST_NIGHT_DATE
+}
+
 export function addCalendarDays(date: string, days: number) {
   const value = new Date(`${date}T12:00:00.000Z`)
   value.setUTCDate(value.getUTCDate() + days)
@@ -114,7 +120,9 @@ export function getSomaAutomaticNightDates(plans: ReadonlyMap<number, SomaAnnual
   const nightDates = new Set<string>()
 
   function addTurnDates(days: ReturnType<typeof generateSomaRotation>) {
-    days.filter((day) => day.status === "TURNO").forEach((day) => nightDates.add(day.date))
+    days
+      .filter((day) => day.status === "TURNO" && somaTurnoIncludesNight(day.date))
+      .forEach((day) => nightDates.add(day.date))
   }
 
   for (const plan of plans.values()) {
