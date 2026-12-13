@@ -1,0 +1,6 @@
+{$SHIFTPILOT_PWA_HOST:shiftpilot.albotero.com} {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+	reverse_proxy app:3000
+}

@@ -45,5 +45,24 @@ services:
       TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
     command: ["sh", "-c", "npm run db:deploy && npm run reminders:run"]
 
+  pwa-proxy:
+    image: shiftpilot-pwa-proxy
+    build: ./deploy/pwa-proxy
+    profiles: ["pwa"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      SHIFTPILOT_PWA_HOST: ${SHIFTPILOT_PWA_HOST:-shiftpilot.albotero.com}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+    ports:
+      - "${SHIFTPILOT_BIND_ADDRESS:-127.0.0.1}:443:443"
+    volumes:
+      - shiftpilot-pwa-proxy-data:/data
+      - shiftpilot-pwa-proxy-config:/config
+
 volumes:
   shiftpilot-postgres:
+  shiftpilot-pwa-proxy-data:
+  shiftpilot-pwa-proxy-config:

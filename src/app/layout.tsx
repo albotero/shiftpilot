@@ -15,9 +15,16 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "ShiftPilot · Turnos, tiempo y finanzas",
   description: "Tu centro personal de control de turnos, eventos y finanzas.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico?v=2", type: "image/x-icon" },
+      { url: "/icon.svg?v=2", type: "image/svg+xml" },
+    ],
+  },
 }
 
 export const viewport: Viewport = {
+  themeColor: "#29423d",
   viewportFit: "cover",
 }
 

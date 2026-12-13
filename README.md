@@ -44,6 +44,26 @@ docker compose up -d --build
 
 La aplicación queda en <http://localhost:3000>. Compose inicia PostgreSQL, espera a que esté saludable y aplica las migraciones antes de arrancar Next.js. No ejecuta el seed: para una base nueva, carga los datos revisados con `docker compose run --rm --no-deps app npm run db:seed`. El valor predeterminado de `SHIFTPILOT_BIND_ADDRESS` es `127.0.0.1`; `SHIFTPILOT_PORT` permite cambiar el puerto sin afectar el 3000 interno. PostgreSQL no se publica en el host.
 
+### Instalar ShiftPilot en Android dentro de la red local
+
+ShiftPilot incluye un manifest PWA y un botón **Instalar** que Chrome muestra cuando el origen es seguro y cumple los requisitos de instalación. La dirección LAN `http://IP:3000` no es segura para Chrome Android y no mostrará el aviso.
+
+Para usar `https://shiftpilot.albotero.com` solo en la red local, crea en AdGuard un rewrite de ese nombre a la IP privada del LXC (la misma usada en `SHIFTPILOT_BIND_ADDRESS`). El servicio opcional `pwa-proxy` escucha HTTPS en esa IP y reenvía al contenedor `app`; Caddy obtiene y renueva un certificado público mediante el desafío DNS-01 de Cloudflare, sin abrir puertos en el router.
+
+1. Crea en Cloudflare un API token limitado a la zona `albotero.com` con permisos `Zone:Read` y `DNS:Edit`.
+2. Escribe el token directamente en `.env` del servidor como `CLOUDFLARE_API_TOKEN=...`. No lo envíes por chat ni lo guardes en Git.
+3. Comprueba que `SHIFTPILOT_BIND_ADDRESS` contiene la IP privada del LXC y que AdGuard reescribe `shiftpilot.albotero.com` a esa misma IP.
+4. Inicia el proxy local:
+
+```bash
+docker compose --profile pwa up -d --build pwa-proxy
+docker compose logs --tail=80 pwa-proxy
+```
+
+5. Desde Android conectado a esa red, abre `https://shiftpilot.albotero.com` en Chrome. Cuando Chrome habilite la instalación, ShiftPilot mostrará **Instalar** en la barra superior.
+
+El proxy solo se enlaza a `SHIFTPILOT_BIND_ADDRESS`; no añadas un port-forward de 443 ni una ruta de Cloudflare Tunnel para este hostname. Los certificados y la cuenta ACME se guardan en los volúmenes `shiftpilot-pwa-proxy-data` y `shiftpilot-pwa-proxy-config`.
+
 Para detener los servicios sin borrar los datos:
 
 ```bash

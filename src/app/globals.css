@@ -176,16 +176,24 @@ a {
   font-size: 21px;
   font-weight: 720;
   letter-spacing: -0.5px;
+  color: var(--leaf);
 }
 
 .brand-mark {
   display: grid;
   width: 34px;
   height: 34px;
+  flex: 0 0 34px;
   place-items: center;
-  border-radius: 10px;
-  background: var(--leaf);
-  color: #20362d;
+  border-radius: 50%;
+  overflow: hidden;
+  background: transparent;
+}
+
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-period {
@@ -359,6 +367,26 @@ a {
   color: #68736e;
   font-size: 11px;
   text-transform: capitalize;
+}
+
+.app-install-button {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #d5dfd4;
+  border-radius: 5px;
+  background: #fff;
+  color: #315d43;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.app-install-button:hover {
+  background: #f0f5ef;
 }
 
 .quick-add-top,
@@ -4794,6 +4822,17 @@ a {
 
   .today-date {
     display: none;
+  }
+
+  .topbar-right {
+    gap: 0;
+  }
+
+  .app-install-button {
+    min-height: 36px;
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 9px;
   }
 
   .quick-add-top {

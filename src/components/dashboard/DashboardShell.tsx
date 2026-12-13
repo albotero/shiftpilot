@@ -1,10 +1,10 @@
 "use client"
 
 import { useState, useSyncExternalStore, type ReactNode } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  Activity,
   CalendarDays,
   CalendarRange,
   CreditCard,
@@ -17,6 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { formatLongDate } from "@/lib/calendar/utils"
+import { InstallAppButton } from "@/components/pwa/InstallAppButton"
 import {
   getCalendarConnection,
   getCalendarEntries,
@@ -62,7 +63,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         <div className="sidebar-header">
           <Link className="brand" href="/" aria-label="ShiftPilot inicio" onClick={closeMobileMenu}>
             <span className="brand-mark">
-              <Activity size={20} strokeWidth={2.5} />
+              <Image src="/icon.svg" width={34} height={34} alt="" unoptimized />
             </span>
             <span>
               shiftpilot<span className="brand-period">.</span>
@@ -135,6 +136,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             <strong>{routeLabels[pathname] ?? "Resumen"}</strong>
           </div>
           <div className="topbar-right">
+            <InstallAppButton />
             <span className="today-date">{todayLabel}</span>
           </div>
         </header>
