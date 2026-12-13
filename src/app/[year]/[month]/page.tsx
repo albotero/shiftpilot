@@ -85,7 +85,7 @@ export default async function SharedMonthPage({ params }: PageProps) {
   const rangeEnd = new Date(`${toDateKey(visibleDays[visibleDays.length - 1])}T00:00:00.000Z`)
   const [shifts, events, vacations, recurrences] = await Promise.all([
     prisma.shift.findMany({
-      where: { date: { gte: rangeStart, lte: rangeEnd } },
+      where: { date: { gte: rangeStart, lte: rangeEnd }, work: { name: "Soma" } },
       include: { coverages: { include: { person: true } } },
       orderBy: [{ date: "asc" }, { period: "asc" }],
     }),

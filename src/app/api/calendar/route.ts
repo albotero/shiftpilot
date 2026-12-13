@@ -100,6 +100,7 @@ export async function GET() {
   try {
     const [shifts, events, vacations] = await Promise.all([
       prisma.shift.findMany({
+        where: { work: { name: "Soma" } },
         include: { coverages: { include: { person: true } } },
         orderBy: [{ date: "asc" }, { period: "asc" }],
       }),

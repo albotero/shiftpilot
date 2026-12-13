@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   try {
     const [shifts, invoices, socialSecurity, debt] = await Promise.all([
       prisma.shift.findMany({
-        where: { date: { gte: range.start, lt: range.end } },
+        where: { date: { gte: range.start, lt: range.end }, work: { name: "Soma" } },
         select: { status: true, period: true, durationHours: true, coverages: { select: { id: true } } },
       }),
       prisma.invoice.findMany({
