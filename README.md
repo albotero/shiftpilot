@@ -241,6 +241,12 @@ ingress:
 
 La tercera regla delega en la aplicación el bloqueo del resto de rutas; si prefieres que Cloudflare las corte sin pasar por ShiftPilot, omítela y verás la respuesta 404 vacía del túnel. Cualquiera con el enlace puede ver todos los meses; usa Cloudflare Access si necesitas limitar quién entra. La vista compartida omite notas y ubicaciones, y muestra las sedaciones como «Sedación» con su hora y duración.
 
+Las secciones **Turnos de Cuartas** y **Turnos externos** tienen su propio botón **Compartir** (`/cuartas/AAAA/MM` y `/externos/AAAA/MM`). Si el túnel ya enruta `path: ".*"` a la aplicación no hace falta nada más; si restringes las rutas en Cloudflare, añade `^/(cuartas|externos)/[0-9]{4}/[0-9]{2}/?$` y, para que otras personas puedan editar turnos externos, `^/api/external-shifts/?$`.
+
+### Turnos externos editables por otras personas
+
+Los turnos externos admiten varios anestesiólogos por jornada (mañana y tarde) e incluyen, en otro color, los turnos cubiertos de Cuartas. Desde el enlace público cualquiera con el enlace puede agregar o quitar turnos externos escribiendo la **clave de edición** que configures con el botón del mismo nombre en la sección; la clave se guarda como hash y cada navegador la recuerda tras el primer uso. Sin clave configurada el enlace público queda en solo lectura. Los turnos de Cuartas solo se editan desde la aplicación.
+
 ## Copias de seguridad
 
 Con Compose activo, crea una copia en formato custom usando las credenciales del servicio de base. Estos comandos están pensados para Bash; el archivo queda privado y sólo recibe su nombre definitivo si `pg_dump` termina correctamente:

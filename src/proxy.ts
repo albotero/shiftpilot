@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 import {
   SHARED_NOT_FOUND_PATH,
-  getSharedCuartasFallbackPath,
+  getSharedSectionFallbackPath,
   isPublicShareRequest,
   shouldBlockPublicShareRequest,
 } from "@/lib/calendar/shared-access"
@@ -16,7 +16,7 @@ export function proxy(request: NextRequest) {
   }
 
   if (isPublicShareRequest(sharedRequest) && (request.method === "GET" || request.method === "HEAD")) {
-    const fallback = getSharedCuartasFallbackPath(request.nextUrl.pathname)
+    const fallback = getSharedSectionFallbackPath(request.nextUrl.pathname)
     if (fallback) return NextResponse.redirect(new URL(fallback, request.url))
   }
 

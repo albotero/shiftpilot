@@ -21,3 +21,8 @@ export function getSharedCuartasMonthUrl(date: Date, shareBaseUrl: string | null
   const path = `/cuartas/${format(date, "yyyy")}/${format(date, "MM")}`
   return shareBaseUrl ? `${shareBaseUrl}${path}` : path
 }
+
+export function getSharedExternosMonthUrl(date: Date, shareBaseUrl: string | null) {
+  const path = `/externos/${format(date, "yyyy")}/${format(date, "MM")}`
+  return shareBaseUrl ? `${shareBaseUrl}${path}` : path
+}

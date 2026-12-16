@@ -21,6 +21,8 @@ import { formatLongDate, getEntryTone, getVisibleDays, toDateKey } from "@/lib/c
 
 const weekdays = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"]
 const anchorStatusOptions: CuartasRotation["anchorStatus"][] = ["TURNO", "R1", "R2", "R3", "R4"]
+const dialogPeriodOptions: CuartasShiftPeriod[] = ["AM", "PM"]
+const periodLabels: Record<CuartasShiftPeriod, string> = { AM: "Mañana (AM)", PM: "Tarde (PM)" }
 
 type ReplacementPerson = { id: string; name: string; active: boolean }
 
@@ -52,8 +54,7 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
   const [anchorDate, setAnchorDate] = useState("")
   const [anchorStatus, setAnchorStatus] = useState<CuartasRotation["anchorStatus"] | "">("")
   const [dialogDate, setDialogDate] = useState<string | null>(null)
-  const [dialogPeriods, setDialogPeriods] = useState<Set<CuartasShiftPeriod>>(new Set())
-  const [dialogAnesthesiologist, setDialogAnesthesiologist] = useState("")
+  const [dialogAssignments, setDialogAssignments] = useState<Record<CuartasShiftPeriod, string>>({ AM: "", PM: "" })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
@@ -190,16 +191,9 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
     setMessage("")
     const existing = coveredByDate.get(date) ?? []
     setDialogDate(date)
-    setDialogPeriods(new Set(existing.map((shift) => shift.period)))
-    setDialogAnesthesiologist(existing[0]?.anesthesiologist ?? "")
-  }
-
-  function toggleDialogPeriod(period: CuartasShiftPeriod) {
-    setDialogPeriods((current) => {
-      const next = new Set(current)
-      if (next.has(period)) next.delete(period)
-      else next.add(period)
-      return next
+    setDialogAssignments({
+      AM: existing.find((shift) => shift.period === "AM")?.anesthesiologist ?? "",
+      PM: existing.find((shift) => shift.period === "PM")?.anesthesiologist ?? "",
     })
   }
 
@@ -211,7 +205,13 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
     setMessage("")
     try {
       const existing = coveredByDate.get(dialogDate) ?? []
-      const removed = existing.filter((shift) => !dialogPeriods.has(shift.period))
+      const removed = existing.filter((shift) => !dialogAssignments[shift.period].trim())
+      const assignments = dialogPeriodOptions.flatMap((period) => {
+        const anesthesiologist = dialogAssignments[period].trim()
+        if (!anesthesiologist) return []
+        const current = existing.find((shift) => shift.period === period)
+        return current?.anesthesiologist === anesthesiologist ? [] : [{ period, anesthesiologist }]
+      })
       for (const shift of removed) {
         const response = await fetch("/api/cuartas/shifts", {
           method: "DELETE",
@@ -220,15 +220,11 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
         })
         if (!response.ok) throw new Error("No se pudo actualizar la cobertura.")
       }
-      if (dialogPeriods.size > 0) {
+      if (assignments.length > 0) {
         const response = await fetch("/api/cuartas/shifts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            date: dialogDate,
-            periods: [...dialogPeriods],
-            anesthesiologist: dialogAnesthesiologist.trim(),
-          }),
+          body: JSON.stringify({ date: dialogDate, assignments }),
         })
         const result = await response.json()
         if (!response.ok) throw new Error(result.error ?? "No se pudo guardar la cobertura.")
@@ -266,7 +262,7 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
 
   const dialogStatus = dialogDate ? rotationByDate.get(dialogDate) : undefined
   const dialogHasExistingCoverage = dialogDate ? (coveredByDate.get(dialogDate)?.length ?? 0) > 0 : false
-  const dialogPeriodOptions: CuartasShiftPeriod[] = ["AM", "PM"]
+  const dialogHasAssignments = dialogPeriodOptions.some((period) => dialogAssignments[period].trim())
 
   return (
     <>
@@ -515,38 +511,31 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
                 <X size={14} />
               </button>
             </div>
-            <fieldset className="cuartas-dialog-periods">
-              <legend>Jornadas cubiertas</legend>
-              {dialogPeriodOptions.map((period) => (
-                <label key={period} className="coverage-share-toggle">
-                  <input
-                    type="checkbox"
-                    checked={dialogPeriods.has(period)}
-                    onChange={() => toggleDialogPeriod(period)}
-                  />
-                  {period}
-                </label>
-              ))}
-            </fieldset>
-            <div className="form-field">
-              <label htmlFor="cuartas-anesthesiologist">Quién cubre</label>
-              <select
-                id="cuartas-anesthesiologist"
-                value={dialogAnesthesiologist}
-                onChange={(event) => setDialogAnesthesiologist(event.target.value)}
-                required={dialogPeriods.size > 0}
-              >
-                <option value="">Selecciona anestesiólogo</option>
-                {dialogAnesthesiologist && !people.some((person) => person.name === dialogAnesthesiologist) && (
-                  <option value={dialogAnesthesiologist}>{dialogAnesthesiologist}</option>
-                )}
-                {people.map((person) => (
-                  <option key={person.id} value={person.name}>
-                    {person.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {dialogPeriodOptions.map((period) => {
+              const value = dialogAssignments[period]
+              return (
+                <div className="form-field" key={period}>
+                  <label htmlFor={`cuartas-anesthesiologist-${period}`}>{periodLabels[period]}</label>
+                  <select
+                    id={`cuartas-anesthesiologist-${period}`}
+                    value={value}
+                    onChange={(event) =>
+                      setDialogAssignments((current) => ({ ...current, [period]: event.target.value }))
+                    }
+                  >
+                    <option value="">Sin cubrir</option>
+                    {value && !people.some((person) => person.name === value) && (
+                      <option value={value}>{value}</option>
+                    )}
+                    {people.map((person) => (
+                      <option key={person.id} value={person.name}>
+                        {person.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )
+            })}
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -564,7 +553,7 @@ export function CuartasWorkspace({ shareBaseUrl }: { shareBaseUrl: string | null
               <button
                 type="submit"
                 className="submit-button"
-                disabled={saving || (dialogPeriods.size === 0 && !dialogHasExistingCoverage)}
+                disabled={saving || (!dialogHasAssignments && !dialogHasExistingCoverage)}
               >
                 <Save size={14} /> {saving ? "Guardando…" : "Guardar cobertura"}
               </button>

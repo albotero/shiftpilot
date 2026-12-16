@@ -4,10 +4,17 @@ import { prisma } from "@/server/db"
 
 export const dynamic = "force-dynamic"
 
+// Cada jornada lleva su propio anestesiólogo: la mañana y la tarde pueden ser personas distintas.
 const createShiftsSchema = z.object({
   date: z.iso.date(),
-  periods: z.array(z.enum(cuartasShiftPeriods)).min(1),
-  anesthesiologist: z.string().trim().min(1).max(100),
+  assignments: z
+    .array(
+      z.object({
+        period: z.enum(cuartasShiftPeriods),
+        anesthesiologist: z.string().trim().min(1).max(100),
+      }),
+    )
+    .min(1),
 })
 
 const deleteShiftSchema = z.object({ id: z.string().min(1) })
@@ -48,8 +55,10 @@ export async function POST(request: Request) {
     return Response.json({ error: "Turno cubierto inválido", details: parsed.error.flatten() }, { status: 400 })
   }
 
-  const { date, periods, anesthesiologist } = parsed.data
+  const { date, assignments } = parsed.data
   const shiftDate = new Date(`${date}T00:00:00.000Z`)
+  // Si una jornada se repite, gana la última asignación enviada.
+  const byPeriod = new Map(assignments.map((assignment) => [assignment.period, assignment.anesthesiologist]))
 
   try {
     const work = await prisma.work.upsert({
@@ -59,7 +68,7 @@ export async function POST(request: Request) {
     })
 
     const shifts = await prisma.$transaction(
-      [...new Set(periods)].map((period) =>
+      [...byPeriod].map(([period, anesthesiologist]) =>
         prisma.shift.upsert({
           where: { workId_date_period: { workId: work.id, date: shiftDate, period } },
           create: {

@@ -117,6 +117,19 @@ model ShiftCoverage {
   @@index([personId])
 }
 
+// Turnos externos: sin restricción de unicidad por jornada porque una misma
+// jornada puede tener varios anestesiólogos.
+model ExternalShift {
+  id               String      @id @default(cuid())
+  date             DateTime    @db.Date
+  period           ShiftPeriod
+  anesthesiologist String
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@index([date])
+}
+
 model ReplacementPerson {
   id         String           @id @default(cuid())
   name       String

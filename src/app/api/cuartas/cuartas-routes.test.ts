@@ -79,14 +79,20 @@ describe("Cuartas covered shifts route", () => {
     expect(prismaMock.shift.findMany).not.toHaveBeenCalled()
   })
 
-  it("creates covered shifts per period under the Cuartas work", async () => {
+  it("creates covered shifts with a different anesthesiologist per period under the Cuartas work", async () => {
     prismaMock.shift.upsert.mockImplementation(async ({ create }: { create: Record<string, unknown> }) => ({
       id: `shift-${create.period}`,
       ...create,
     }))
 
     const response = await createShifts(
-      jsonRequest("POST", { date: "2026-02-10", periods: ["AM", "PM"], anesthesiologist: "Yo" }),
+      jsonRequest("POST", {
+        date: "2026-02-10",
+        assignments: [
+          { period: "AM", anesthesiologist: "Ana" },
+          { period: "PM", anesthesiologist: "Yo" },
+        ],
+      }),
     )
     const result = await response.json()
 
@@ -109,15 +115,21 @@ describe("Cuartas covered shifts route", () => {
         }),
       }),
     )
+    expect(prismaMock.shift.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: expect.objectContaining({ period: "AM", anesthesiologist: "Ana" }),
+        update: { status: "TURNO_OTRA_PERSONA", anesthesiologist: "Ana" },
+      }),
+    )
     expect(result).toEqual([
-      { id: "shift-AM", date: "2026-02-10", period: "AM", anesthesiologist: "Yo" },
+      { id: "shift-AM", date: "2026-02-10", period: "AM", anesthesiologist: "Ana" },
       { id: "shift-PM", date: "2026-02-10", period: "PM", anesthesiologist: "Yo" },
     ])
   })
 
   it("rejects NOCHE because Cuartas shifts only have AM and PM", async () => {
     const response = await createShifts(
-      jsonRequest("POST", { date: "2026-02-10", periods: ["NOCHE"], anesthesiologist: "Yo" }),
+      jsonRequest("POST", { date: "2026-02-10", assignments: [{ period: "NOCHE", anesthesiologist: "Yo" }] }),
     )
     expect(response.status).toBe(400)
     expect(prismaMock.shift.upsert).not.toHaveBeenCalled()

@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  Building2,
   CalendarDays,
   CalendarRange,
   CreditCard,
@@ -31,6 +32,7 @@ const navigation: { href: string; label: string; mobileLabel: string; icon: Luci
   { href: "/", label: "Resumen", mobileLabel: "Hoy", icon: LayoutDashboard },
   { href: "/calendar", label: "Calendario", mobileLabel: "Calendario", icon: CalendarDays },
   { href: "/cuartas", label: "Turnos de Cuartas", mobileLabel: "Cuartas", icon: CalendarRange },
+  { href: "/externos", label: "Turnos externos", mobileLabel: "Externos", icon: Building2 },
   { href: "/finance", label: "Finanzas", mobileLabel: "Finanzas", icon: Wallet },
   { href: "/debt", label: "Deuda", mobileLabel: "Deuda", icon: CreditCard },
   { href: "/reports", label: "Reportes", mobileLabel: "Reportes", icon: FileText },
@@ -40,6 +42,7 @@ const routeLabels: Record<string, string> = {
   "/": "Resumen",
   "/calendar": "Calendario",
   "/cuartas": "Turnos de Cuartas",
+  "/externos": "Turnos externos",
   "/finance": "Finanzas",
   "/reports": "Reportes",
   "/debt": "Deuda",
